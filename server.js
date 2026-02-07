@@ -127,6 +127,115 @@ function parsePdfText(text) {
   return result;
 }
 
+function normalize(s) {
+  if (!s) return '';
+  s = s.trim().toLowerCase();
+  s = s.replace(/\s+/g, ' ');
+  s = s.replace(/,/g, '');
+  s = s.replace(/^\$/, '').replace(/\$$/, '');
+  s = s.replace(/^\\?\$/, '');
+  return s;
+}
+
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; }
+
+function parseFraction(s) {
+  s = s.trim();
+  let neg = false;
+  if (s.startsWith('-')) { neg = true; s = s.slice(1).trim(); }
+
+  const mixedMatch = s.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+  if (mixedMatch) {
+    const whole = parseInt(mixedMatch[1]);
+    const num = parseInt(mixedMatch[2]);
+    const den = parseInt(mixedMatch[3]);
+    if (den === 0) return null;
+    const totalNum = whole * den + num;
+    return { num: neg ? -totalNum : totalNum, den };
+  }
+
+  const fracMatch = s.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (fracMatch) {
+    const num = parseInt(fracMatch[1]);
+    const den = parseInt(fracMatch[2]);
+    if (den === 0) return null;
+    return { num: neg ? -num : num, den };
+  }
+
+  const intMatch = s.match(/^(\d+)$/);
+  if (intMatch) {
+    return { num: neg ? -parseInt(intMatch[1]) : parseInt(intMatch[1]), den: 1 };
+  }
+
+  return null;
+}
+
+function fractionsEqual(a, b) {
+  const fa = parseFraction(a);
+  const fb = parseFraction(b);
+  if (!fa || !fb) return false;
+  return fa.num * fb.den === fb.num * fa.den;
+}
+
+function parseNumber(s) {
+  s = normalize(s);
+  s = s.replace(/^[($]+/, '').replace(/[)$]+$/, '');
+  const frac = parseFraction(s);
+  if (frac) return frac.num / frac.den;
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+function parsePi(s) {
+  s = normalize(s).replace(/\s/g, '');
+  const patterns = [
+    /^(-?\d*\.?\d+)\s*[*·]?\s*(?:pi|π)$/,
+    /^(-?\d*\.?\d+)\s*(?:pi|π)$/,
+    /^(?:pi|π)\s*[*·]?\s*(-?\d*\.?\d+)$/,
+    /^(-?\d*\.?\d+)\s*\\pi$/,
+  ];
+  for (const p of patterns) {
+    const m = s.match(p);
+    if (m) return parseFloat(m[1] || m[2]) || 1;
+  }
+  if (/^-?(?:pi|π|\\pi)$/.test(s)) return s.startsWith('-') ? -1 : 1;
+  return null;
+}
+
+function normalizeOrderedPair(s) {
+  if (!s) return null;
+  s = s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const m = s.match(/^\(?\s*(-?[\d./]+)\s*,\s*(-?[\d./]+)\s*\)?$/);
+  if (!m) return null;
+  const x = parseNumber(m[1]);
+  const y = parseNumber(m[2]);
+  if (x === null || y === null) return null;
+  return `${x},${y}`;
+}
+
+function answersMatch(given, correct) {
+  if (!given || !correct) return false;
+  const g = normalize(given);
+  const c = normalize(correct);
+  if (g === c) return true;
+
+  const gPair = normalizeOrderedPair(given);
+  const cPair = normalizeOrderedPair(correct);
+  if (gPair && cPair && gPair === cPair) return true;
+
+  const gPi = parsePi(g);
+  const cPi = parsePi(c);
+  if (gPi !== null && cPi !== null && Math.abs(gPi - cPi) < 1e-9) return true;
+
+  if (fractionsEqual(g, c)) return true;
+
+  const gNum = parseNumber(g);
+  const cNum = parseNumber(c);
+  if (gNum !== null && cNum !== null && Math.abs(gNum - cNum) < 1e-9) return true;
+
+  return false;
+}
+
 io.on('connection', (socket) => {
   socket.on('create-game', (callback) => {
     const game = createGame();
@@ -172,7 +281,7 @@ io.on('connection', (socket) => {
     if (game.answers.has(socket.id)) return;
 
     const correct = game.questions[game.currentQuestion]?.answer;
-    const isCorrect = answer.trim().toLowerCase() === correct?.trim().toLowerCase();
+    const isCorrect = answersMatch(answer, correct);
     const timeBonus = Math.max(0, game.timeLeft);
     const points = isCorrect ? 100 + timeBonus * 2 : 0;
 
