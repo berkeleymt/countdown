@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MathCounts Countdown</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- NAV BAR (shown on every screen except home) -->
+  <nav id="navbar" class="navbar hidden">
+    <button class="nav-home-btn" onclick="confirmGoHome()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9"/><path d="M5 10v10a1 1 0 001 1h3m10-11v10a1 1 0 01-1 1h-3m-4 0v-6h4v6"/></svg>
+      <span>Home</span>
+    </button>
+    <span class="nav-title">Math<span class="accent">Counts</span> Countdown</span>
+    <span class="nav-code" id="nav-game-code"></span>
+  </nav>
+
+  <!-- HOME -->
+  <div id="home-screen">
+    <div class="hero">
+      <h1>Math<span>Counts</span> Countdown</h1>
+      <p class="subtitle">Real-time competitive math rounds</p>
+      <div class="home-actions">
+        <button class="btn btn-lg btn-glow" onclick="showHostSetup()">Host a Game</button>
+        <button class="btn btn-lg btn-outline" onclick="showJoinForm()">Join a Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOIN -->
+  <div id="join-screen" class="hidden">
+    <div class="card join-form">
+      <h2>Join Game</h2>
+      <div>
+        <label>Game Code</label>
+        <input type="text" id="join-code" placeholder="e.g. ABC123" maxlength="6" autocomplete="off" style="text-transform:uppercase;letter-spacing:4px;text-align:center;font-size:1.3rem">
+      </div>
+      <div>
+        <label>Your Name</label>
+        <input type="text" id="join-name" placeholder="Enter your name" maxlength="20" autocomplete="off">
+      </div>
+      <button class="btn btn-lg btn-block btn-green" onclick="joinGame()">Join</button>
+      <p id="join-error" class="text-center" style="color:var(--red);margin-top:12px"></p>
+    </div>
+  </div>
+
+  <!-- HOST LOBBY -->
+  <div id="host-lobby" class="hidden">
+    <div class="card">
+      <p class="text-center text-muted">Share this code with players:</p>
+      <div class="game-code" id="lobby-code"></div>
+      <div class="flex flex-between">
+        <h2>Players (<span id="player-count">0</span>)</h2>
+      </div>
+      <div class="player-list" id="lobby-players">
+        <p class="text-muted" style="padding:12px">Waiting for players to join...</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="settings-row">
+        <label>Default time per question (seconds)</label>
+        <input type="number" id="default-time" value="60" min="10" max="300" onchange="setDefaultTime()">
+      </div>
+      <div class="upload-area" onclick="document.getElementById('pdf-upload').click()">
+        <input type="file" id="pdf-upload" accept=".pdf" onchange="uploadPdf(event)">
+        <p style="font-weight:600;margin-bottom:4px">Upload New PDF</p>
+        <p class="text-muted" style="font-size:0.9rem">Click to upload a MathCounts PDF to replace questions</p>
+      </div>
+      <p id="upload-status" class="text-center mt-md"></p>
+    </div>
+
+    <div class="card">
+      <div class="flex flex-between">
+        <h2>Questions (<span id="q-total">0</span>)</h2>
+      </div>
+      <div class="question-list" id="host-question-list"></div>
+    </div>
+
+    <button class="btn btn-lg btn-green btn-block mt-md btn-glow" onclick="startGame()">Start Game</button>
+  </div>
+
+  <!-- HOST GAME -->
+  <div id="host-game" class="hidden">
+    <div class="slide-container">
+      <div class="slide-header">
+        <div class="slide-badge" id="host-q-number"></div>
+        <div class="slide-answered" id="host-answer-count"></div>
+      </div>
+      <div class="slide-timer">
+        <div class="timer-ring-container">
+          <svg class="timer-ring" viewBox="0 0 120 120">
+            <circle class="timer-ring-bg" cx="60" cy="60" r="54"/>
+            <circle class="timer-ring-fill" id="host-timer-ring" cx="60" cy="60" r="54"/>
+          </svg>
+          <div class="timer-ring-text" id="host-timer"></div>
+        </div>
+      </div>
+      <div class="slide-question" id="host-q-text"></div>
+      <div class="host-controls">
+        <button class="btn btn-yellow" id="host-skip-btn" onclick="hostNext()">End Question</button>
+        <button class="btn btn-green btn-lg btn-glow hidden" id="host-next-btn" onclick="hostNext()">Next Question</button>
+      </div>
+    </div>
+    <div id="host-leaderboard-section" class="hidden">
+      <div class="card leaderboard-card">
+        <div class="correct-answer-display">
+          <div class="label">Correct Answer</div>
+          <div class="answer" id="host-correct-answer"></div>
+        </div>
+        <h2>Leaderboard</h2>
+        <table class="leaderboard-table">
+          <thead><tr><th class="rank">#</th><th>Player</th><th class="score-col">Score</th></tr></thead>
+          <tbody id="host-leaderboard-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOST GAME OVER -->
+  <div id="host-game-over" class="hidden">
+    <div class="card text-center">
+      <div class="trophy">&#127942;</div>
+      <h1>Game Over!</h1>
+      <h2 class="mt-lg">Final Standings</h2>
+      <table class="leaderboard-table">
+        <thead><tr><th class="rank">#</th><th>Player</th><th class="score-col">Score</th></tr></thead>
+        <tbody id="final-leaderboard-body"></tbody>
+      </table>
+      <button class="btn btn-lg mt-lg" onclick="location.reload()">New Game</button>
+    </div>
+  </div>
+
+  <!-- PLAYER WAITING -->
+  <div id="player-lobby" class="hidden">
+    <div class="card text-center">
+      <h2>You're in!</h2>
+      <p class="text-muted">Waiting for the host to start the game...</p>
+      <div class="waiting mt-md">
+        <div class="spinner"></div>
+      </div>
+      <div class="player-list flex-center mt-lg" id="player-lobby-players"></div>
+    </div>
+  </div>
+
+  <!-- PLAYER QUESTION -->
+  <div id="player-question" class="hidden">
+    <div class="slide-container">
+      <div class="slide-header">
+        <div class="slide-badge" id="player-q-number"></div>
+      </div>
+      <div class="slide-timer">
+        <div class="timer-ring-container">
+          <svg class="timer-ring" viewBox="0 0 120 120">
+            <circle class="timer-ring-bg" cx="60" cy="60" r="54"/>
+            <circle class="timer-ring-fill" id="player-timer-ring" cx="60" cy="60" r="54"/>
+          </svg>
+          <div class="timer-ring-text" id="player-timer"></div>
+        </div>
+      </div>
+      <div class="slide-question" id="player-q-text"></div>
+      <div class="answer-input-group" id="player-answer-group">
+        <input type="text" id="player-answer" placeholder="Type your answer..." autocomplete="off">
+        <button class="btn btn-green btn-lg" onclick="submitAnswer()">Submit</button>
+      </div>
+      <div id="player-feedback" class="hidden"></div>
+    </div>
+  </div>
+
+  <!-- PLAYER LEADERBOARD -->
+  <div id="player-leaderboard" class="hidden">
+    <div class="card leaderboard-card">
+      <div class="correct-answer-display">
+        <div class="label">Correct Answer</div>
+        <div class="answer" id="player-correct-answer"></div>
+      </div>
+      <h2>Leaderboard</h2>
+      <table class="leaderboard-table">
+        <thead><tr><th class="rank">#</th><th>Player</th><th class="score-col">Score</th></tr></thead>
+        <tbody id="player-leaderboard-body"></tbody>
+      </table>
+      <div class="waiting mt-md">
+        <div class="spinner"></div>
+        <p>Waiting for next question...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLAYER GAME OVER -->
+  <div id="player-game-over" class="hidden">
+    <div class="card text-center">
+      <div class="trophy">&#127942;</div>
+      <h1>Game Over!</h1>
+      <h2 class="mt-lg">Final Standings</h2>
+      <table class="leaderboard-table">
+        <thead><tr><th class="rank">#</th><th>Player</th><th class="score-col">Score</th></tr></thead>
+        <tbody id="player-final-body"></tbody>
+      </table>
+      <button class="btn btn-lg mt-lg" onclick="location.reload()">Play Again</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- LaTeX Editor Modal -->
+<div id="edit-modal" class="hidden modal-overlay" onclick="if(event.target===this)closeEditor()">
+  <div class="modal">
+    <div class="flex flex-between" style="margin-bottom:16px">
+      <h2>Edit Question (LaTeX)</h2>
+      <button class="btn btn-outline" onclick="closeEditor()" style="padding:8px 16px">Close</button>
+    </div>
+    <label>Source (use $...$ for inline math, $$...$$ for display math)</label>
+    <textarea id="edit-textarea" rows="6" oninput="onEditorInput()"></textarea>
+    <label class="mt-md">Preview</label>
+    <div id="edit-preview" class="edit-preview-box"></div>
+    <div class="flex mt-md" style="justify-content:flex-end;gap:12px">
+      <button class="btn btn-outline" onclick="closeEditor()">Cancel</button>
+      <button class="btn btn-green" onclick="saveEditor()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
